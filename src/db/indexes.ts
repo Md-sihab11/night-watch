@@ -88,6 +88,16 @@ export const INDEX_SPECS: Readonly<Record<CollectionName, readonly IndexSpec[]>>
         '(INTERNAL transfer debits sender and credits receiver under the same seq)',
     },
   ],
+  [COLLECTIONS.processingStates]: [
+    {
+      name: 'uniq_processing_states_session_id',
+      key: { session_id: 1 },
+      unique: true,
+      rationale:
+        'M4: exactly one sequence cursor and one processing lease per night — ' +
+        'the unique index is what makes getOrCreate and lease acquisition race-free',
+    },
+  ],
 };
 
 /** Flattened list of every index the night database creates. */

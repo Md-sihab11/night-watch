@@ -1,5 +1,5 @@
 import type { Collection, WithId } from 'mongodb';
-import type { EventDocument, StoredResponse } from '../db/documents.js';
+import type { EventDocument, EventAnswerBody, StoredResponse } from '../db/documents.js';
 import type { NightEvent } from '../validators/event.schemas.js';
 import { COLLECTIONS } from '../db/collections.js';
 import { rethrowDuplicateKey } from '../db/errors.js';
@@ -46,6 +46,7 @@ export class EventRepository {
       ts: parseWireTimestamp(event.ts),
       payload: event,
       response: null,
+      response_status: null,
       created_at: timestamp,
       updated_at: timestamp,
     };
@@ -86,6 +87,31 @@ export class EventRepository {
     return this.events.findOneAndUpdate(
       { session_id: sessionId, seq, response: null },
       { $set: { response, updated_at: now() } },
+      { ...driverOptions(options), returnDocument: 'after' },
+    );
+  }
+
+  /**
+   * M4: caches the EXACT HTTP status and body under the seq, exactly once.
+   *
+   * Same atomic guard as recordResponse (`response: null`), but stores any
+   * answer body — a 200 StoredResponse or a 422 {"error":"COMPILATION_FAILED"}
+   * (PS §8.4 / RL §1.8: a duplicate of a 422 gets the same 422). Status and
+   * code are both graded (PS §8.4), so the status travels with the body.
+   *
+   * Returns the updated document, or null if the event is missing or was
+   * already answered (the caller replays the stored answer instead).
+   */
+  async recordAnswer(
+    sessionId: string,
+    seq: number,
+    status: number,
+    body: EventAnswerBody,
+    options?: RepositoryOptions,
+  ): Promise<WithId<EventDocument> | null> {
+    return this.events.findOneAndUpdate(
+      { session_id: sessionId, seq, response: null },
+      { $set: { response: body, response_status: status, updated_at: now() } },
       { ...driverOptions(options), returnDocument: 'after' },
     );
   }

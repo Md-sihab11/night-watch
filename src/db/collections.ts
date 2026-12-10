@@ -6,6 +6,7 @@ import type {
   HoldDocument,
   HoldUsageDocument,
   LedgerEntryDocument,
+  ProcessingStateDocument,
   SessionDocument,
 } from './documents.js';
 
@@ -18,6 +19,7 @@ export const COLLECTIONS = {
   counterparties: 'counterparties',
   holdUsage: 'hold_usage',
   ledgerEntries: 'ledger_entries',
+  processingStates: 'processing_states', // M4: session cursor + lease
 } as const;
 
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS];
@@ -31,6 +33,7 @@ export type Collections = {
   counterparties: Collection<CounterpartyDocument>;
   holdUsage: Collection<HoldUsageDocument>;
   ledgerEntries: Collection<LedgerEntryDocument>;
+  processingStates: Collection<ProcessingStateDocument>;
 };
 
 /**
@@ -46,5 +49,6 @@ export function getCollections(db: Db): Collections {
     counterparties: db.collection<CounterpartyDocument>(COLLECTIONS.counterparties),
     holdUsage: db.collection<HoldUsageDocument>(COLLECTIONS.holdUsage),
     ledgerEntries: db.collection<LedgerEntryDocument>(COLLECTIONS.ledgerEntries),
+    processingStates: db.collection<ProcessingStateDocument>(COLLECTIONS.processingStates),
   };
 }

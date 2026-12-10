@@ -11,7 +11,7 @@ import { FakeDb, createFakeMongoClient, seedMongoCache } from './helpers/fake-mo
 // ---------------------------------------------------------------------------
 
 describe('index definitions', () => {
-  it('covers exactly the seven collections of the night', () => {
+  it('covers exactly the collections of the night (7 M3 + processing_states from M4)', () => {
     expect(Object.keys(INDEX_SPECS).sort()).toEqual(
       [
         COLLECTIONS.accounts,
@@ -20,6 +20,7 @@ describe('index definitions', () => {
         COLLECTIONS.holds,
         COLLECTIONS.holdUsage,
         COLLECTIONS.ledgerEntries,
+        COLLECTIONS.processingStates,
         COLLECTIONS.sessions,
       ].sort(),
     );

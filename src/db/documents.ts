@@ -113,12 +113,27 @@ export type StoredResponse = {
 };
 
 /**
+ * The exact body of an error answer (PS §8.4): `{"error": "<CODE>"}`.
+ * M4 must cache a 422 COMPILATION_FAILED byte-for-byte (RL §1.8: "a
+ * duplicate of it gets the same 422"), and StoredResponse cannot express it.
+ */
+export type EventErrorBody = { error: string };
+
+/** Anything that can be an event's exact cached HTTP body (PS §8.1/§8.4). */
+export type EventAnswerBody = StoredResponse | EventErrorBody;
+
+/**
  * One delivered event of a night. Unique per (session_id, seq) — PS §6:
  * seq = 1…N, each seq appears once as a record (duplicates of the same
  * payload are answered from the stored response, never stored twice).
  *
  * `response === null` means the event has not been answered yet; that single
  * field is the official processing state (there is no other status in §8).
+ *
+ * M4 additions (additive; M3's `response` API is unchanged):
+ * - `response_status` caches the exact HTTP status that goes with
+ *   `response`, so a duplicate replays status and body identically
+ *   (PS §6, §8.4: "Status and code are both graded").
  */
 export type EventDocument = {
   _id?: ObjectId;
@@ -127,7 +142,37 @@ export type EventDocument = {
   type: EventType;
   ts: Date; // instant of the wire ts, for time-window queries (RL §facts)
   payload: NightEvent; // M2-validated output, unknown properties stripped
-  response: StoredResponse | null;
+  response: EventAnswerBody | null;
+  response_status: number | null; // HTTP status cached with `response` (M4)
+  created_at: Date;
+  updated_at: Date;
+};
+
+// ---------------------------------------------------------------------------
+// processing_states (M4 — persistent sequence cursor and processing lease)
+// ---------------------------------------------------------------------------
+
+/**
+ * Per-night ordering state owned by the M4 engine. One document per session
+ * (unique `session_id`), the single source of truth for:
+ *
+ * - `next_seq` — the session cursor: the next sequence that must be answered
+ *   (PS §6: seq = 1…N processed in order). Advanced only by the lease owner
+ *   and only after the answer at the old cursor is durable.
+ * - `gap_started_at` — server-side receive time at which the cursor first
+ *   found its seq missing (PS §6.2: gap_timeout_ms = 1500 ms in every night).
+ *   Never taken from the event's `received_at` (PS §7.2).
+ * - `lease_owner` / `lease_expires_at` — the one active processing owner per
+ *   session (M4 §5), acquired atomically, expiring on its own so a crashed
+ *   worker's lease recovers without human intervention.
+ */
+export type ProcessingStateDocument = {
+  _id?: ObjectId;
+  session_id: string; // unique: one cursor per night
+  next_seq: number; // cursor, starts at 1 (PS §6)
+  gap_started_at: Date | null; // when the cursor first saw a hole (server clock)
+  lease_owner: string | null; // current lease holder, null when free
+  lease_expires_at: Date | null; // absolute expiry, null when free
   created_at: Date;
   updated_at: Date;
 };
