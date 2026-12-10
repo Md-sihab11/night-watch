@@ -1,12 +1,20 @@
 import app from './app.js';
 import { env } from './config/env.js';
 import { closeMongo } from './config/mongodb.js';
+import { initializeDatabase } from './db/initialize.js';
 import { logger } from './logger.js';
 
 const server = app.listen(env.PORT, () => {
   logger.info(
     `Night Watch API listening on port ${env.PORT} (${env.NODE_ENV})`,
   );
+  // Warm up database indexes once at startup — never per request (M3 §7).
+  // Non-blocking: /health and the server stay up even if MongoDB is down;
+  // repositories retry initialization on first use (initialize.ts).
+  void initializeDatabase().catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error(`Database initialization failed at startup: ${message}`);
+  });
 });
 
 server.on('error', (error: NodeJS.ErrnoException) => {
