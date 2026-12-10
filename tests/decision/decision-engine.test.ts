@@ -62,6 +62,32 @@ describe('decide', () => {
     expect(result.matched_rules).toEqual(['first']);
   });
 
+  it('returns ["NONE"] when NONE is the only reason code', () => {
+    const result = decide(
+      ruleSet([{ id: 'approve-clean', decision: 'APPROVE', reason: 'NONE' }]),
+      { 'event.amount': 5 },
+    );
+
+    expect(result.reason_codes).toEqual(['NONE']);
+  });
+
+  it('removes NONE when real reason codes are present, preserving everything else in order', () => {
+    const result = decide(
+      ruleSet([
+        { id: 'a-none', decision: 'APPROVE', reason: 'NONE' },
+        { id: 'b-card', decision: 'APPROVE', reason: 'CARD_TESTING' },
+        { id: 'c-ato', decision: 'APPROVE', reason: 'ACCOUNT_TAKEOVER' },
+      ]),
+      { 'event.amount': 5 },
+    );
+
+    // input reasons: ["NONE", "CARD_TESTING", "ACCOUNT_TAKEOVER"]
+    // output reasons: ["CARD_TESTING", "ACCOUNT_TAKEOVER"]
+    expect(result.reason_codes).toEqual(['CARD_TESTING', 'ACCOUNT_TAKEOVER']);
+    expect(result.reason_codes).not.toContain('NONE');
+    expect(result.matched_rules).toEqual(['a-none', 'b-card', 'c-ato']); // matching untouched
+  });
+
   it('uses the default outcome when no rules match', () => {
     const result = decide(ruleSet([]), { 'event.amount': 0 });
 

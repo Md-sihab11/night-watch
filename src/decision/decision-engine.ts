@@ -22,6 +22,19 @@ const PRECEDENCE: Readonly<Record<RuleDecision, number>> = {
   DECLINE: 2,
 };
 
+const NONE_REASON = 'NONE';
+
+/**
+ * Clarification: `NONE` means "no real reason", never a reason alongside real
+ * ones. `NONE` alone stays `["NONE"]`; when any other reason code is present,
+ * `NONE` is removed. Every other reason code is preserved unchanged, in order.
+ */
+function finalizeReasonCodes(codes: readonly RuleReason[]): RuleReason[] {
+  return codes.some((code) => code !== NONE_REASON)
+    ? codes.filter((code) => code !== NONE_REASON)
+    : ['NONE'];
+}
+
 /**
  * Evaluates in the compiled rule order, preserving stop behavior, then chooses
  * the strictest decision among all rules that actually matched.
@@ -34,7 +47,7 @@ export function decide(
   if (evaluation.matchedRules.length === 0) {
     return {
       decision: ruleset.default.decision,
-      reason_codes: [ruleset.default.reason],
+      reason_codes: finalizeReasonCodes([ruleset.default.reason]),
       matched_rules: [],
       winning_rules: [],
       freeze: false,
@@ -55,7 +68,7 @@ export function decide(
 
   return {
     decision: winningDecision,
-    reason_codes: winningMatches.map((match) => match.outcome.reason),
+    reason_codes: finalizeReasonCodes(winningMatches.map((match) => match.outcome.reason)),
     matched_rules: evaluation.matchedRules.map((match) => match.id),
     winning_rules: winningMatches.map((match) => match.id),
     freeze:
