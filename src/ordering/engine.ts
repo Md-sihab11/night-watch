@@ -47,12 +47,19 @@ export type EventProcessor = (
   context: { session: SessionDocument },
 ) => Promise<ProcessorResult>;
 
+/** A resource error that must be rejected before the event is persisted. */
+export type EventPreflight = (
+  event: NightEvent,
+  context: { session: SessionDocument },
+) => Promise<{ status: 400; body: { error: 'UNKNOWN_ACCOUNT' } } | null>;
+
 /** The engine's answer to one HTTP delivery: exact status + exact body. */
 export type DeliveryResult = { status: number; body: unknown };
 
 export type OrderingEngineOptions = {
   store: OrderingStore;
   processor: EventProcessor;
+  preflight?: EventPreflight;
   /** Lease time-to-live; renewed before every processor call (M4 §5). */
   leaseTtlMs?: number;
   /** Idle poll interval while waiting for a hole to fill — never busy-waits. */
@@ -73,6 +80,7 @@ const DEFAULT_DEADLINE_MS = 7000; // < 8000 ms official budget (PS §6.2)
 
 export function createOrderingEngine(options: OrderingEngineOptions): OrderingEngine {
   const { store, processor } = options;
+  const preflight = options.preflight;
   const leaseTtlMs = options.leaseTtlMs ?? DEFAULT_LEASE_TTL_MS;
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
@@ -82,7 +90,7 @@ export function createOrderingEngine(options: OrderingEngineOptions): OrderingEn
       setTimeout(resolve, ms);
     });
 
-  const internalError = (): DeliveryResult => ({ status: 500, body: { error: 'INTERNAL' } });
+  const internalError = (): DeliveryResult => ({ status: 500, body: { error: 'INTERNAL_ERROR' } });
 
   const replay = (doc: EventDocument): DeliveryResult => ({
     status: doc.response_status ?? 200,
@@ -198,6 +206,8 @@ export function createOrderingEngine(options: OrderingEngineOptions): OrderingEn
     if (stored === null) {
       const state = await store.ensureState(sessionId);
       if (event.seq < state.next_seq) return { status: 409, body: { error: 'STALE_SEQ' } };
+      const preflightFailure = await preflight?.(event, { session: activeSession });
+      if (preflightFailure !== undefined && preflightFailure !== null) return preflightFailure;
       const inserted = await store.insertEvent(event);
       if (!inserted) {
         stored = await store.findEvent(sessionId, event.seq); // concurrent writer won

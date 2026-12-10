@@ -8,7 +8,7 @@ describe('parseEnv', () => {
     expect(env).toEqual({
       NODE_ENV: 'development',
       PORT: 3000,
-      MONGODB_URI: 'mongodb://127.0.0.1:27017',
+      MONGODB_URI: 'mongodb://127.0.0.1:27017/?replicaSet=rs0',
       MONGODB_DB_NAME: 'night_watch',
       LOG_LEVEL: 'info',
     });

@@ -345,7 +345,7 @@ describe('M4 engine: processing lease', () => {
     // A live foreign lease is neither stolen nor processed under.
     h.store.presetLease(SESSION, 'other-instance', new Date(Date.now() + 60_000));
     const blocked = await h.engine.process(endEvent(3));
-    expect(blocked).toEqual({ status: 500, body: { error: 'INTERNAL' } });
+    expect(blocked).toEqual({ status: 500, body: { error: 'INTERNAL_ERROR' } });
     expect(h.processorCallsFor(3)).toBe(0);
     expect(h.store.state(SESSION).lease_owner).toBe('other-instance'); // not stolen
 
@@ -362,6 +362,31 @@ describe('M4 engine: processing lease', () => {
 // ---------------------------------------------------------------------------
 
 describe('M4 engine: HTTP 400 vs HTTP 422', () => {
+  it('rejects a preflight failure before storing the event or consuming its seq', async () => {
+    let accountExists = false;
+    const h = harness({
+      engine: {
+        preflight: async (event) =>
+          event.seq === 2 && !accountExists
+            ? { status: 400, body: { error: 'UNKNOWN_ACCOUNT' } }
+            : null,
+      },
+    });
+    await startNight(h);
+
+    const rejected = await h.engine.process(endEvent(2));
+    expect(rejected).toEqual({ status: 400, body: { error: 'UNKNOWN_ACCOUNT' } });
+    expect(await h.store.findEvent(SESSION, 2)).toBeNull();
+    expect(h.store.state(SESSION).next_seq).toBe(2);
+    expect(h.processorCallsFor(2)).toBe(0);
+
+    accountExists = true;
+    expect(await h.engine.process(endEvent(2))).toEqual({
+      status: 200,
+      body: answer(2),
+    });
+  });
+
   it('L: an invalid event is rejected before persistence and consumes no seq', async () => {
     const h = harness();
     await startNight(h);

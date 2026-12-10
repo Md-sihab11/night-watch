@@ -14,7 +14,7 @@ export interface Env {
 
 const DEFAULT_NODE_ENV: NodeEnv = 'development';
 const DEFAULT_PORT = 3000;
-const DEFAULT_MONGODB_URI = 'mongodb://127.0.0.1:27017';
+const DEFAULT_MONGODB_URI = 'mongodb://127.0.0.1:27017/?replicaSet=rs0';
 const DEFAULT_MONGODB_DB_NAME = 'night_watch';
 const DEFAULT_LOG_LEVEL: LogLevel = 'info';
 
