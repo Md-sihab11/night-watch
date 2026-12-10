@@ -488,21 +488,49 @@ export function createDecisionProcessor(
           } satisfies ProcessorResult;
         }
 
-        const body = await processEvent(
-          event,
-          dependencies.repositories,
-          dependencies.history,
-          options,
-        );
-        const stored = await dependencies.repositories.events.recordAnswer(
-          event.session_id,
-          event.seq,
-          200,
-          body,
-          options,
-        );
-        if (stored === null) throw new Error('Could not atomically store event response');
-        return { status: 200, body } satisfies ProcessorResult;
+        try {
+          const body = await processEvent(
+            event,
+            dependencies.repositories,
+            dependencies.history,
+            options,
+          );
+          const stored = await dependencies.repositories.events.recordAnswer(
+            event.session_id,
+            event.seq,
+            200,
+            body,
+            options,
+          );
+          if (stored === null) throw new Error('Could not atomically store event response');
+          return { status: 200, body } satisfies ProcessorResult;
+        } catch (error) {
+          if (error instanceof RuleCompilationError && event.type === 'SESSION_START') {
+            // RL §1.8: a failed SESSION_START leaves the night created with
+            // its config + accounts but no rules; money events use `default`.
+            const rules = event.config.rules;
+            if (
+              !(await dependencies.repositories.sessions.updateRules(
+                event.session_id,
+                { version: rules.version, default: rules.default, rules: [] },
+                options,
+              ))
+            ) {
+              throw new Error('Session disappeared after SESSION_START compilation failure');
+            }
+            const body = { error: 'COMPILATION_FAILED' };
+            const stored = await dependencies.repositories.events.recordAnswer(
+              event.session_id,
+              event.seq,
+              422,
+              body,
+              options,
+            );
+            if (stored === null) throw new Error('Could not atomically store event response');
+            return { status: 422, body } satisfies ProcessorResult;
+          }
+          throw error;
+        }
       });
     } catch (error) {
       if (error instanceof RuleCompilationError) {
